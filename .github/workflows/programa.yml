@@ -77,7 +77,6 @@ jobs:
         working-directory: tests
         run: |
           @'
-          whoami /groups | Select-String 'Mandatory Label'
           node programa-windows.mjs "$env:LOCALAPPDATA\JX Converter\jx-converter.exe" "$env:RUNNER_TEMP\muestras de prueba"
           exit $LASTEXITCODE
           '@ | Set-Content probar.ps1

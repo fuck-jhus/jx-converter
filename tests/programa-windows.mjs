@@ -14,14 +14,17 @@ const files = fs.readdirSync(samples).map(f => path.join(work, f));
 const app = spawn(exe, files, {
   env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9333' }, stdio: 'inherit',
 });
-let code = 0;
+let code = 0, page;
 try {
   let browser;
   for (let i = 0; !browser; i++) {
     try { browser = await chromium.connectOverCDP('http://127.0.0.1:9333'); }
     catch (e) { if (i > 40) throw e; await new Promise(r => setTimeout(r, 500)); }
   }
-  const page = browser.contexts()[0].pages()[0];
+  // La conexión puede abrirse antes que la ventana.
+  const context = browser.contexts()[0];
+  page = context.pages()[0] ?? await context.waitForEvent('page');
+  page.on('pageerror', e => console.error('Error en la página:', e));
   const idle = () => page.waitForFunction(() => document.querySelector('#go').textContent !== 'Cancelar', null, { timeout: 120_000 });
   const cards = () => page.$$eval('.card', c => c.map(x => `${x.getAttribute('aria-label')}: ${x.querySelector('em')?.textContent}`));
   await page.waitForFunction(n => document.querySelectorAll('.card').length === n, files.length);
@@ -57,5 +60,9 @@ try {
   for (const f of out()) assert.ok(fs.statSync(path.join(work, 'Convertidos', f)).size > 500, f);
   await page.screenshot({ path: 'captura-3.png' });
   console.log('Todo bien');
-} catch (e) { console.error(e); code = 1; } finally { app.kill(); }
+} catch (e) {
+  console.error(e);
+  code = 1;
+  await page?.screenshot({ path: 'captura-error.png', timeout: 5000 }).catch(() => {});
+} finally { app.kill(); }
 process.exit(code);

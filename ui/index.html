@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JX Converter</title>
+<meta name="claude:search" content="Convertidor de fotos y videos que trabaja en el propio equipo, sin subir archivos. Pasa HEIC, AVIF, JPG, PNG, WebP, GIF, BMP y TIFF a JPG, PNG o WebP, y MOV, MKV y WebM a MP4 o MP3. El color de cada formato llena la pantalla. También: conversor de imágenes, HEIC a JPG, MOV a MP4.">
+<meta name="description" content="Convierte fotos y videos en tu equipo, sin subirlos a internet.">
+<link rel="icon" href="icon.png"><link rel="stylesheet" href="app.css"></head>
+<body>
+<div id="from" class="half"></div><div id="to" class="half"></div>
+<main id="app">
+  <div class="top"><span class="brand">JX Converter</span><button id="folder" class="link" hidden></button></div>
+  <h1 class="word a" id="wa">HEIC</h1>
+  <button class="word b" id="wb">JPG</button>
+  <div id="cards" class="cards" role="group" aria-label="Archivos"></div>
+  <button id="drop" class="drop"><b>Arrastra tus fotos y videos</b><span>o toca para elegirlos</span></button>
+  <div class="info"><span id="info" role="status"></span><span id="acts"></span></div>
+  <div class="foot">
+    <button id="add" class="add" aria-label="Agregar archivos"><span class="w">+ Agregar archivos</span><span class="n" aria-hidden="true">+</span></button>
+    <div class="end">
+      <div id="opts" class="opts" role="group" aria-label="Convertir fotos a"></div>
+      <label class="q"><span class="sr">Calidad</span><select id="quality"><option value="0">Calidad alta</option><option value="1">Calidad media</option><option value="2">Más ligera</option></select></label>
+      <button id="go" class="go">Convertir</button>
+    </div>
+  </div>
+</main>
+<input id="file" type="file" multiple hidden accept=".heic,.heif,.jpg,.jpeg,.png,.webp,.avif,.gif,.bmp,.tif,.tiff,.mov,.mkv,.avi,.webm,.mp4,.m4v">
+<script type="module" src="app.js"></script>
+</body></html>

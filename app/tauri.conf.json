@@ -1,0 +1,23 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "JX Converter",
+  "version": "0.1.0",
+  "identifier": "com.jxnexus.converter",
+  "build": { "frontendDist": "../dist-app" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "title": "JX Converter", "width": 380, "height": 660, "minWidth": 340, "minHeight": 520 }],
+    "security": { "csp": "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost" }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"],
+    "externalBin": ["bin/ffmpeg"],
+    "resources": { "../LICENCIAS.md": "LICENCIAS.md", "licencias/GPL-2.0.txt": "GPL-2.0.txt" },
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": { "installMode": "currentUser", "languages": ["Spanish"] }
+    }
+  }
+}

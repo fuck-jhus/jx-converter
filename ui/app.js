@@ -1,0 +1,212 @@
+// Pantalla única para la web y el programa. Cada uno aporta su "motor":
+//   pick(), fromFiles(), thumb(item), convert(item, opciones), save(items) ...
+const native = '__TAURI__' in window;
+const engine = await import(native ? './engine-app.js' : './engine-web.js');
+
+const COLOR = { HEIC: '#ffc900', JPG: '#ff6a45', PNG: '#35aefc', WebP: '#ff8ac4', MOV: '#00c49a', MKV: '#9adb3c', AVI: '#ffa62b', WebM: '#4fd8e0', MP4: '#8f9bff', MP3: '#ff7d9c', AVIF: '#c6e052', GIF: '#5ed6a8', BMP: '#f0a6f5', TIFF: '#d9b48a' };
+const NAME = { heic: 'HEIC', heif: 'HEIC', jpg: 'JPG', jpeg: 'JPG', png: 'PNG', webp: 'WebP', mov: 'MOV', mkv: 'MKV', avi: 'AVI', webm: 'WebM', mp4: 'MP4', m4v: 'MP4', avif: 'AVIF', gif: 'GIF', bmp: 'BMP', tif: 'TIFF', tiff: 'TIFF' };
+const VIDEO = ['MOV', 'MKV', 'AVI', 'WebM', 'MP4'];
+const PHOTO_TO = ['JPG', 'PNG', 'WebP'], VIDEO_TO = ['MP4', 'MP3'];
+
+const $ = id => document.getElementById(id);
+const S = { items: [], on: null, to: 'JPG', videoTo: 'MP4', quality: 0, run: null };
+let nextId = 1;
+
+const target = it => (it.video ? S.videoTo : S.to);
+const pending = () => S.items.filter(i => i.state === 'wait');
+const done = () => S.items.filter(i => i.state === 'ok');
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+function add(list) {
+  const bad = [];
+  for (const src of list) {
+    const from = NAME[src.name.split('.').pop().toLowerCase()];
+    if (!from) { bad.push(src.name); continue; }
+    if (src.path && S.items.some(i => i.src.path === src.path)) continue;
+    const it = { id: nextId++, src, name: src.name, from, video: VIDEO.includes(from), state: 'wait', p: 0 };
+    S.items.push(it);
+    S.on ??= it;
+    $('cards').append(card(it));
+    seen.observe(it.el);
+  }
+  render();
+  if (bad.length) say(bad.length === 1 ? `${bad[0]} no es un formato admitido.` : `${bad.length} archivos no son de un formato admitido.`);
+}
+
+function card(it) {
+  const el = document.createElement('button');
+  el.className = 'card';
+  el.innerHTML = '<i></i>';
+  el.firstChild.textContent = it.from;
+  el.firstChild.style.background = COLOR[it.from];
+  el.onclick = () => { S.on = it; render(); };
+  it.el = el;
+  el._item = it;
+  return el;
+}
+
+// Las miniaturas se piden solo cuando la foto está a la vista.
+const seen = new IntersectionObserver(es => {
+  for (const e of es) {
+    if (!e.isIntersecting) continue;
+    seen.unobserve(e.target);
+    const it = e.target._item;
+    engine.thumb(it).then(url => {
+      if (!url || !S.items.includes(it)) return;
+      const img = new Image();
+      img.alt = '';
+      img.onload = () => it.el.querySelector('i')?.replaceWith(img);
+      img.src = it.thumb = url;
+    }).catch(() => {});
+  }
+}, { root: $('cards'), rootMargin: '200px' });
+
+let note = '';
+function say(text) { note = text; render(); note = ''; }
+
+function paint(it) {
+  const { el, state } = it;
+  el.classList.toggle('on', it === S.on);
+  el.setAttribute('aria-pressed', it === S.on);
+  el.setAttribute('aria-label', `${it.name}, a ${it.out ?? target(it)}`);
+  el.querySelectorAll('em,u').forEach(n => n.remove());
+  const tag = (name, text, cls) => { const n = document.createElement(name); n.textContent = text; if (cls) n.className = cls; el.append(n); return n; };
+  if (state === 'ok') tag('em', 'Listo');
+  if (state === 'bad') tag('em', 'Error', 'bad');
+  if (state === 'go') tag('u', '').style.width = `${Math.max(4, it.p * 100)}%`;
+}
+
+function describe(it) {
+  if (!it) return '';
+  if (it.state === 'bad') return `${it.name}: ${it.error}`;
+  if (it.state === 'go') return `${it.name}: ${it.p ? Math.round(it.p * 100) + ' %' : 'convirtiendo'}`;
+  if (it.state === 'ok') return `${it.result.name}${it.result.warn ? '. ' + it.result.warn : ''}`;
+  return it.name;
+}
+
+function action(text, fn) {
+  const b = document.createElement('button');
+  b.textContent = text;
+  b.onclick = fn;
+  return b;
+}
+
+let lastOn, actsKey, optsKind;
+function render() {
+  const it = S.on;
+  const from = it?.from ?? 'HEIC', to = it ? (it.out ?? target(it)) : S.to;
+  $('from').style.background = COLOR[from];
+  $('to').style.background = COLOR[to];
+  $('wa').textContent = from;
+  $('wb').textContent = to;
+  $('wb').disabled = !!S.run;
+  $('wb').setAttribute('aria-label', `Se convierte a ${to}. Cambiar formato`);
+  $('drop').hidden = S.items.length > 0;
+  $('cards').hidden = !S.items.length;
+  S.items.forEach(paint);
+  if (it !== lastOn) {
+    it?.el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' });
+    lastOn = it;
+  }
+  const kind = it?.video ? VIDEO_TO : PHOTO_TO;
+  if (kind !== optsKind) {
+    optsKind = kind;
+    $('opts').setAttribute('aria-label', it?.video ? 'Convertir videos a' : 'Convertir fotos a');
+    $('opts').replaceChildren(...kind.map(f => { const b = action(f, () => setFormat(f)); b.value = f; return b; }));
+  }
+  for (const b of $('opts').children) { b.setAttribute('aria-pressed', b.value === (it?.video ? S.videoTo : S.to)); b.disabled = !!S.run; }
+  $('quality').disabled = !!S.run;
+
+  $('info').textContent = note || (it ? describe(it) : engine.hint);
+  const key = [it?.id, it?.state, !!S.run, S.items.length > 1].join();
+  if (key !== actsKey) {
+    actsKey = key;
+    const acts = [];
+    if (it && it.state === 'ok') acts.push(action(engine.openLabel, () => engine.open(it).catch(fail)));
+    if (it && !S.run) acts.push(action('Quitar', () => remove(it)));
+    if (S.items.length > 1 && !S.run) acts.push(action('Quitar todo', () => [...S.items].forEach(remove)));
+    $('acts').replaceChildren(...acts);
+  }
+
+  const n = pending().length, ok = done().length;
+  $('go').disabled = !S.run && !n && !ok;
+  $('go').textContent = S.run ? 'Cancelar' : n ? `Convertir ${n}` : ok ? engine.saveLabel(ok) : 'Convertir';
+}
+
+const fail = e => say(e?.message ?? String(e));
+
+function remove(it) {
+  if (S.run) return;
+  const i = S.items.indexOf(it);
+  if (i < 0) return;
+  S.items.splice(i, 1);
+  it.el.remove();
+  if (it.thumb?.startsWith('blob:')) URL.revokeObjectURL(it.thumb);
+  if (S.on === it) S.on = S.items[i] ?? S.items[i - 1] ?? null;
+  render();
+}
+
+// Cambiar el formato o la calidad vuelve a dejar pendiente lo que afecta.
+function reset(filter) {
+  for (const it of S.items) if (it.state !== 'wait' && filter(it)) Object.assign(it, { state: 'wait', p: 0, out: null, result: null, error: null });
+}
+
+// Las opciones son las del archivo elegido: las de foto o las de video.
+function setFormat(f) {
+  const video = !!S.on?.video, key = video ? 'videoTo' : 'to';
+  if (S.run || f === S[key]) return;
+  S[key] = f;
+  reset(i => i.video === video);
+  render();
+}
+
+async function run() {
+  const ctl = S.run = new AbortController();
+  const failed = S.items.filter(i => i.state === 'bad').length;
+  const one = async it => {
+    Object.assign(it, { state: 'go', p: 0, out: target(it) });
+    S.on = it;
+    render();
+    try {
+      it.result = await engine.convert(it, {
+        format: it.out, quality: S.quality, signal: ctl.signal,
+        progress: p => { it.p = Math.min(1, p); paint(it); if (S.on === it) $('info').textContent = describe(it); },
+      });
+      it.state = 'ok';
+    } catch (e) {
+      if (ctl.signal.aborted) Object.assign(it, { state: 'wait', p: 0, out: null });
+      else { it.state = 'bad'; it.error = e?.message ?? String(e); }
+    }
+    render();
+  };
+  const worker = async queue => { while (!ctl.signal.aborted && queue.length) await one(queue.shift()); };
+  const photos = pending().filter(i => !i.video), videos = pending().filter(i => i.video);
+  await Promise.all(Array.from({ length: engine.parallel }, () => worker(photos)));
+  await worker(videos);
+  S.run = null;
+  const bad = S.items.filter(i => i.state === 'bad');
+  if (bad.length > failed) S.on = bad[0];
+  if (ctl.signal.aborted) say('Conversión cancelada.');
+  else if (bad.length > failed && S.items.length > 1) say(`${plural(done().length, 'archivo listo', 'archivos listos')} y ${bad.length} con error. ${describe(bad[0])}`);
+  else render();
+}
+
+$('go').onclick = () => {
+  if (S.run) S.run.abort();
+  else if (pending().length) run();
+  else engine.save(done()).catch(fail);
+};
+$('wb').onclick = () => { const k = $('opts').children, i = [...k].findIndex(b => b.ariaPressed === 'true'); setFormat(k[(i + 1) % k.length].value); };
+$('quality').onchange = e => { S.quality = +e.target.value; reset(i => i.out !== 'PNG'); render(); };
+$('add').onclick = $('drop').onclick = () => engine.pick($('file')).then(add).catch(fail);
+$('cards').addEventListener('wheel', e => { if (!e.deltaX) $('cards').scrollLeft += e.deltaY; }, { passive: true });
+addEventListener('keydown', e => {
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (!step || !S.items.length || e.target.tagName === 'SELECT') return;
+  e.preventDefault();
+  S.on = S.items[Math.max(0, Math.min(S.items.length - 1, S.items.indexOf(S.on) + step))];
+  render();
+  S.on.el.focus({ preventScroll: true });
+});
+engine.setup({ add, over: on => document.body.classList.toggle('over', on), folder: $('folder'), fail });
+render();

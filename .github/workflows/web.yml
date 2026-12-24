@@ -1,0 +1,15 @@
+# Publica la web en GitHub Pages. Se lanza a mano desde la pestaña Actions,
+# después de activar Pages con origen «GitHub Actions».
+name: Web
+on: { workflow_dispatch: }
+permissions: { contents: read, pages: write, id-token: write }
+jobs:
+  pages:
+    runs-on: ubuntu-24.04
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: ui }
+      - id: d
+        uses: actions/deploy-pages@v4

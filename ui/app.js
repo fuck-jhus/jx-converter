@@ -39,12 +39,12 @@ function detect(b, name) {
 
 async function add(list) {
   const bad = [];
-  const heads = await Promise.all(list.map(src => engine.head(src).catch(() => new Uint8Array())));
+  const heads = await Promise.all(list.map(src => engine.head(src).catch(() => ({ bytes: new Uint8Array(), size: 0 }))));
   for (const [n, src] of list.entries()) {
-    const from = detect(heads[n], src.name);
+    const from = detect(heads[n].bytes, src.name);
     if (!from) { bad.push(src.name); continue; }
     if (src.path && S.items.some(i => i.src.path === src.path)) continue;
-    const it = { id: nextId++, src, name: src.name, from, video: VIDEO.includes(from), state: 'wait', p: 0 };
+    const it = { id: nextId++, src, name: src.name, size: heads[n].size, from, video: VIDEO.includes(from), state: 'wait', p: 0 };
     S.items.push(it);
     S.on ??= it;
     $('cards').append(card(it));
@@ -139,6 +139,7 @@ function render() {
   }
   for (const b of $('opts').children) { b.setAttribute('aria-pressed', b.value === (video ? S.videoTo : S.to)); b.disabled = !!S.run; }
   $('quality').disabled = !!S.run;
+  $('quality').textContent = `Calidad ${QUALITY[S.quality][0].toLowerCase()}`;
 
   $('info').textContent = note || (it ? describe(it) : engine.hint);
   const key = [it?.id, it?.state, !!S.run, S.items.length > 1].join();
@@ -183,29 +184,54 @@ function setFormat(f) {
   render();
 }
 
-// Tocar un nombre gigante abre las franjas de color con todos los formatos de ese lado.
-function openMenu(side) {
-  const menu = $('menu'), word = $(side === 'a' ? 'wa' : 'wb'), current = word.firstChild.textContent;
-  const known = [...new Set(Object.values(NAME))].filter(f => !engine.unreadable.includes(f));
-  const columns = side === 'a'
-    ? [known.filter(f => !VIDEO.includes(f)), known.filter(f => VIDEO.includes(f))]
-    : [isVideo() ? VIDEO_TO : PHOTO_TO];
-  const choose = f => { closeMenu(); (side === 'a' ? setSource : setFormat)(f); };
-  menu.className = `menu ${side}`;
-  menu.setAttribute('aria-label', side === 'a' ? 'Formato de origen' : 'Formato de destino');
+// Un solo menú para las franjas de formatos y para la calidad.
+function openMenu(cls, label, anchor, columns, current, choose, dress) {
+  const menu = $('menu');
+  menu.className = `menu ${cls}`;
+  menu.style = '';
+  menu.setAttribute('aria-label', label);
   menu.replaceChildren(...columns.map(list => {
     const col = document.createElement('div');
-    col.append(...list.map(f => {
-      const b = action(f, () => choose(f));
-      b.style.background = COLOR[f];
-      b.setAttribute('aria-pressed', f === current);
+    col.append(...list.map(v => {
+      const b = action(v, () => { closeMenu(); choose(v); });
+      dress(b, v);
+      b.setAttribute('aria-pressed', v === current);
       return b;
     }));
     return col;
   }));
   menu.hidden = false;
-  menu.returnTo = word;
+  menu.returnTo = anchor;
   menu.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
+}
+
+// Tocar un nombre gigante abre las franjas de color con todos los formatos de ese lado.
+const stripe = (b, f) => { b.style.background = COLOR[f]; };
+function openSource() {
+  const known = [...new Set(Object.values(NAME))].filter(f => !engine.unreadable.includes(f));
+  openMenu('a', 'Formato de origen', $('wa'), [known.filter(f => !VIDEO.includes(f)), known.filter(f => VIDEO.includes(f))],
+    $('wa').innerText.trim(), setSource, stripe);
+}
+function openTarget() {
+  openMenu('b', 'Formato de destino', $('wb'), [isVideo() ? VIDEO_TO : PHOTO_TO], $('wb').innerText.trim(), setFormat, stripe);
+}
+
+const QUALITY = [['Alta', 'Casi idéntica al original'], ['Media', 'Buen equilibrio'], ['Ligera', 'Archivos más pequeños']];
+function openQuality() {
+  const button = $('quality');
+  openMenu('q-menu', 'Calidad', button, [[0, 1, 2]], S.quality, setQuality, (b, q) => {
+    b.textContent = QUALITY[q][0];
+    b.append(Object.assign(document.createElement('small'), { textContent: QUALITY[q][1] }));
+  });
+  const at = button.getBoundingClientRect();
+  $('menu').style.left = `${Math.max(12, Math.min(at.left, innerWidth - 240))}px`;
+  $('menu').style.bottom = `${innerHeight - at.top + 6}px`;
+}
+function setQuality(q) {
+  if (q === S.quality) return;
+  S.quality = q;
+  reset(i => i.out !== 'PNG');
+  render();
 }
 
 function closeMenu() {
@@ -232,8 +258,74 @@ function choose(format) {
   }).catch(fail);
 }
 
+// Pantalla de carga: el color del formato nuevo avanza sobre el del original.
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function remaining(s) {
+  if (s == null) return 'Calculando el tiempo';
+  if (s < 5) return 'Casi listo';
+  if (s < 55) return `Faltan unos ${Math.ceil(s / 5) * 5} segundos`;
+  const min = Math.max(1, Math.round(s / 60));
+  if (min < 60) return min === 1 ? 'Falta un minuto aproximadamente' : `Faltan unos ${min} minutos`;
+  return `Faltan unas ${Math.floor(min / 60)} h ${min % 60} min`;
+}
+
+function loading(batch) {
+  const weight = it => it.size + 3e5; // lo que cuesta abrir y guardar cualquier archivo
+  const total = batch.reduce((sum, it) => sum + weight(it), 0);
+  const ended = it => it.state === 'ok' || it.state === 'bad';
+  const start = performance.now();
+  let samples = [{ t: 0, p: 0 }], left = null, last = 0;
+  const tick = () => {
+    const t = (performance.now() - start) / 1000;
+    const p = batch.reduce((sum, it) => sum + weight(it) * (ended(it) ? 1 : it.state === 'go' ? it.p : 0), 0) / total;
+    // La velocidad de los últimos 15 segundos se adapta cuando cambia el tipo de archivo.
+    samples.push({ t, p });
+    while (samples.length > 2 && t - samples[0].t > 15) samples.shift();
+    const speed = (p - samples[0].p) / (t - samples[0].t);
+    if (t > 1.5 && speed > 0) {
+      const raw = (1 - p) / speed;
+      left = left == null ? raw : Math.max(0, left - (t - last)) * 0.8 + raw * 0.2;
+    }
+    last = t;
+    const pct = Math.floor(p * 100 + 1e-6);
+    const it = S.on, n = batch.filter(ended).length;
+    $('load').style.background = COLOR[it.from];
+    $('fill').style.background = COLOR[it.out ?? target(it)];
+    $('fill').style.setProperty('--p', p);
+    $('pct').textContent = `${pct}%`;
+    $('pct').setAttribute('aria-valuenow', pct);
+    $('count').textContent = batch.length > 1 ? `${n} de ${batch.length} archivos` : `${it.from} a ${it.out ?? target(it)}`;
+    $('left').textContent = n === batch.length ? 'Listo' : remaining(left);
+    $('now').textContent = it.name;
+    document.title = `${pct}% · JX Converter`;
+  };
+  // Una conversión instantánea no necesita pantalla de carga.
+  const show = setTimeout(() => {
+    tick();
+    $('load').hidden = false;
+    $('app').inert = true;
+    $('stop').focus({ preventScroll: true });
+  }, 250);
+  const timer = setInterval(tick, 250);
+  return async cancelled => {
+    clearTimeout(show);
+    clearInterval(timer);
+    if (!$('load').hidden && !cancelled) {
+      tick();
+      $('stop').disabled = true;
+      await wait(600);
+      $('stop').disabled = false;
+    }
+    $('app').inert = false;
+    $('load').hidden = true;
+    document.title = 'JX Converter';
+    $('go').focus({ preventScroll: true });
+  };
+}
+
 async function run() {
   const ctl = S.run = new AbortController();
+  const close = loading(pending());
   const failed = S.items.filter(i => i.state === 'bad').length;
   const one = async it => {
     Object.assign(it, { state: 'go', p: 0, out: target(it) });
@@ -255,6 +347,7 @@ async function run() {
   const photos = pending().filter(i => !i.video), videos = pending().filter(i => i.video);
   await Promise.all(Array.from({ length: engine.parallel }, () => worker(photos)));
   await worker(videos);
+  await close(ctl.signal.aborted);
   S.run = null;
   const bad = S.items.filter(i => i.state === 'bad');
   if (bad.length > failed) S.on = bad[0];
@@ -268,10 +361,12 @@ $('go').onclick = () => {
   else if (pending().length) run();
   else engine.save(done()).catch(fail);
 };
-$('wa').onclick = () => openMenu('a');
-$('wb').onclick = () => openMenu('b');
+$('stop').onclick = () => S.run?.abort();
+$('wa').onclick = openSource;
+$('wb').onclick = openTarget;
 addEventListener('pointerdown', e => { if (!$('menu').contains(e.target)) closeMenu(); });
-$('quality').onchange = e => { S.quality = +e.target.value; reset(i => i.out !== 'PNG'); render(); };
+$('quality').onclick = openQuality;
+addEventListener('resize', closeMenu);
 $('add').onclick = $('drop').onclick = () => choose();
 $('cards').addEventListener('wheel', e => { if (!e.deltaX) $('cards').scrollLeft += e.deltaY; }, { passive: true });
 addEventListener('keydown', e => {
@@ -282,8 +377,9 @@ addEventListener('keydown', e => {
     if (move) { e.preventDefault(); all[(i + move + all.length) % all.length].focus(); }
     return;
   }
+  if (!$('load').hidden) return;
   const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-  if (!step || !S.items.length || e.target.tagName === 'SELECT') return;
+  if (!step || !S.items.length) return;
   e.preventDefault();
   S.on = S.items[Math.max(0, Math.min(S.items.length - 1, S.items.indexOf(S.on) + step))];
   render();

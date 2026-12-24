@@ -29,7 +29,12 @@ try {
   await page.screenshot({ path: 'captura-1.png' });
 
   await page.click('#go');
+  await page.waitForSelector('#load:not([hidden])');
+  await page.waitForTimeout(700);
+  assert.match(await page.textContent('#pct'), /^\d+%$/);
+  await page.screenshot({ path: 'captura-carga.png' });
   await idle();
+  assert.ok(await page.isHidden('#load'));
   console.log(await cards(), await page.textContent('#info'));
   await page.screenshot({ path: 'captura-2.png' });
   const out = () => fs.readdirSync(path.join(work, 'Convertidos')).sort();

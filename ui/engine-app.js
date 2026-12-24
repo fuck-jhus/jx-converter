@@ -17,7 +17,10 @@ export async function pick(_input, exts) {
   return wrap(got ?? []);
 }
 
-export const head = async src => new Uint8Array(await core.invoke('head', { path: src.path }));
+export async function head(src) {
+  const [bytes, size] = await core.invoke('head', { path: src.path });
+  return { bytes: new Uint8Array(bytes), size };
+}
 
 export async function thumb(it) {
   const jpg = await core.invoke('thumb', { path: it.src.path, video: it.video });

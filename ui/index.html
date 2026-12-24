@@ -19,11 +19,19 @@
     <button id="add" class="add" aria-label="Agregar archivos"><span class="w">+ Agregar archivos</span><span class="n" aria-hidden="true">+</span></button>
     <div class="end">
       <div id="opts" class="opts" role="group" aria-label="Convertir fotos a"></div>
-      <label class="q"><span class="sr">Calidad</span><select id="quality"><option value="0">Calidad alta</option><option value="1">Calidad media</option><option value="2">Más ligera</option></select></label>
+      <button id="quality" class="q" aria-haspopup="dialog"></button>
       <button id="go" class="go">Convertir</button>
     </div>
   </div>
 </main>
+<div id="load" class="load" role="dialog" aria-modal="true" aria-label="Convirtiendo" hidden>
+  <div id="fill" class="fill"></div>
+  <div class="count" id="count"></div>
+  <div class="pct" id="pct" role="progressbar" aria-label="Progreso total" aria-valuemin="0" aria-valuemax="100"></div>
+  <div class="left" id="left"></div>
+  <div class="now" id="now"></div>
+  <button id="stop" class="go">Cancelar</button>
+</div>
 <div id="menu" class="menu" role="dialog" hidden></div>
 <input id="file" type="file" multiple hidden accept=".heic,.heif,.jpg,.jpeg,.png,.webp,.avif,.gif,.bmp,.tif,.tiff,.mov,.mkv,.avi,.webm,.mp4,.m4v">
 <script type="module" src="app.js"></script>

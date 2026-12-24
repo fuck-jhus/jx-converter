@@ -32,15 +32,16 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Sen
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
-/// Los primeros bytes de un archivo bastan para reconocer su formato.
+/// Los primeros bytes, para reconocer el formato, y el tamaño, para calcular el progreso total.
 #[tauri::command]
-async fn head(path: PathBuf) -> Result<tauri::ipc::Response, String> {
+async fn head(path: PathBuf) -> Result<(Vec<u8>, u64), String> {
     blocking(move || {
         use std::io::Read;
         let mut bytes = Vec::with_capacity(64);
         let file = std::fs::File::open(&path).map_err(|e| e.to_string())?;
+        let size = file.metadata().map_err(|e| e.to_string())?.len();
         file.take(64).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
-        Ok(tauri::ipc::Response::new(bytes))
+        Ok((bytes, size))
     })
     .await
 }

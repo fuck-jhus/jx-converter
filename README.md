@@ -1,4 +1,4 @@
-# JX Converter
+# <img src="ui/icon.svg" alt="" width="40" align="top"> JX Converter
 
 Convierte fotos y videos en tu propio equipo, sin subirlos a internet. Hay una web y un programa para Windows con la misma pantalla.
 

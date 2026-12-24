@@ -12,7 +12,7 @@ button:disabled{cursor:default}
 #from{inset:0 50% 0 0;background:#ffc900}#to{inset:0 0 0 50%;background:#ff6a45}
 #app{position:fixed;inset:0;display:grid;grid-template:auto minmax(0,1fr) auto auto auto/minmax(0,1fr) minmax(0,1fr);padding:20px 4vw 22px}
 .top{grid-area:1/1/2/3;display:flex;justify-content:space-between;align-items:center;min-height:44px}
-.brand{font-weight:800;font-stretch:112%}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-stretch:112%}
 .word{margin:0;font-weight:900;font-stretch:88%;letter-spacing:-.03em;line-height:.8;font-size:min(15.4vw,38vh);align-self:center;white-space:nowrap}
 .word::after{content:"";display:inline-block;width:.17em;height:.17em;margin:0 .06em .12em .09em;border:solid;border-width:0 .055em .055em 0;transform:rotate(45deg)}
 .word:disabled{color:#111}.word:disabled::after{visibility:hidden}

@@ -28,7 +28,8 @@ try {
   const idle = () => page.waitForFunction(() => document.querySelector('#go').textContent !== 'Cancelar', null, { timeout: 120_000 });
   const cards = () => page.$$eval('.card', c => c.map(x => `${x.getAttribute('aria-label')}: ${x.querySelector('em')?.textContent}`));
   await page.waitForFunction(n => document.querySelectorAll('.card').length === n, files.length);
-  await page.waitForFunction(n => document.querySelectorAll('.card img').length >= n, files.length - 1, { timeout: 30_000 });
+  // Las miniaturas se piden solo para lo que está a la vista.
+  await page.waitForFunction(n => document.querySelectorAll('.card img').length >= n, 3, { timeout: 30_000 });
   await page.screenshot({ path: 'captura-1.png' });
 
   await page.click('#go');
@@ -63,6 +64,7 @@ try {
 } catch (e) {
   console.error(e);
   code = 1;
+  console.error(await page?.evaluate(() => document.body.innerText).catch(() => {}));
   await page?.screenshot({ path: 'captura-error.png', timeout: 5000 }).catch(() => {});
 } finally { app.kill(); }
 process.exit(code);

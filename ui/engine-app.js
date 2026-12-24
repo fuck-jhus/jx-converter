@@ -2,18 +2,18 @@
 const { core, event, dialog } = window.__TAURI__;
 
 export const hint = 'Los originales no se tocan.';
+export const unreadable = [];
 export const openLabel = 'Ver en la carpeta';
 export const saveLabel = () => 'Abrir carpeta';
 export const parallel = Math.max(1, Math.min(8, navigator.hardwareConcurrency || 4));
 
-const EXT = ['heic', 'heif', 'jpg', 'jpeg', 'png', 'webp', 'avif', 'gif', 'bmp', 'tif', 'tiff', 'mov', 'mkv', 'avi', 'webm', 'mp4', 'm4v'];
 let folder = localStorage.getItem('folder') || null;
 let signalInUse;
 
 const wrap = paths => paths.map(p => ({ path: p, name: p.split(/[\\/]/).pop() }));
 
-export async function pick() {
-  const got = await dialog.open({ multiple: true, filters: [{ name: 'Fotos y videos', extensions: EXT }] });
+export async function pick(_input, exts) {
+  const got = await dialog.open({ multiple: true, filters: [{ name: 'Fotos y videos', extensions: exts }] });
   return wrap(got ?? []);
 }
 

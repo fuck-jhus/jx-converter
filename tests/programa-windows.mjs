@@ -36,6 +36,12 @@ try {
   assert.deepEqual(out(), ['clase.mp4', 'foto (1).jpg', 'foto.jpg', 'h264.mp4', 'hevc hdr.mp4', 'película ñandú.mp4', 'transparente.jpg', 'vp9.mp4'].sort());
   assert.equal((await cards()).filter(c => c.endsWith('Error')).length, 1);
 
+  // Escoger el origen lleva al primer archivo de ese formato.
+  await page.click('#wa');
+  await page.screenshot({ path: 'captura-menu.png' });
+  await page.click('#menu button:text-is("MKV")');
+  assert.match(await page.getAttribute('.card.on', 'aria-label'), /\.mkv/);
+
   // Video a MP3.
   await page.click('.card[aria-label^="h264"]');
   await page.click('#opts button[value=MP3]');

@@ -9,9 +9,10 @@ const VIDEO = ['MOV', 'MKV', 'AVI', 'WebM', 'MP4'];
 const PHOTO_TO = ['JPG', 'PNG', 'WebP'], VIDEO_TO = ['MP4', 'MP3'];
 
 const $ = id => document.getElementById(id);
-const S = { items: [], on: null, to: 'JPG', videoTo: 'MP4', quality: 0, run: null };
+const S = { items: [], on: null, from: 'HEIC', to: 'JPG', videoTo: 'MP4', quality: 0, run: null };
 let nextId = 1;
 
+const isVideo = () => VIDEO.includes(S.on?.from ?? S.from);
 const target = it => (it.video ? S.videoTo : S.to);
 const pending = () => S.items.filter(i => i.state === 'wait');
 const done = () => S.items.filter(i => i.state === 'ok');
@@ -94,12 +95,14 @@ function action(text, fn) {
 let lastOn, actsKey, optsKind;
 function render() {
   const it = S.on;
-  const from = it?.from ?? 'HEIC', to = it ? (it.out ?? target(it)) : S.to;
+  const video = isVideo();
+  const from = it?.from ?? S.from, to = it?.out ?? (video ? S.videoTo : S.to);
   $('from').style.background = COLOR[from];
   $('to').style.background = COLOR[to];
-  $('wa').textContent = from;
-  $('wb').textContent = to;
-  $('wb').disabled = !!S.run;
+  $('wa').firstChild.textContent = from;
+  $('wb').firstChild.textContent = to;
+  $('wa').disabled = $('wb').disabled = !!S.run;
+  $('wa').setAttribute('aria-label', `Desde ${from}. Cambiar formato`);
   $('wb').setAttribute('aria-label', `Se convierte a ${to}. Cambiar formato`);
   $('drop').hidden = S.items.length > 0;
   $('cards').hidden = !S.items.length;
@@ -108,13 +111,13 @@ function render() {
     it?.el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' });
     lastOn = it;
   }
-  const kind = it?.video ? VIDEO_TO : PHOTO_TO;
+  const kind = video ? VIDEO_TO : PHOTO_TO;
   if (kind !== optsKind) {
     optsKind = kind;
-    $('opts').setAttribute('aria-label', it?.video ? 'Convertir videos a' : 'Convertir fotos a');
+    $('opts').setAttribute('aria-label', video ? 'Convertir videos a' : 'Convertir fotos a');
     $('opts').replaceChildren(...kind.map(f => { const b = action(f, () => setFormat(f)); b.value = f; return b; }));
   }
-  for (const b of $('opts').children) { b.setAttribute('aria-pressed', b.value === (it?.video ? S.videoTo : S.to)); b.disabled = !!S.run; }
+  for (const b of $('opts').children) { b.setAttribute('aria-pressed', b.value === (video ? S.videoTo : S.to)); b.disabled = !!S.run; }
   $('quality').disabled = !!S.run;
 
   $('info').textContent = note || (it ? describe(it) : engine.hint);
@@ -153,11 +156,60 @@ function reset(filter) {
 
 // Las opciones son las del archivo elegido: las de foto o las de video.
 function setFormat(f) {
-  const video = !!S.on?.video, key = video ? 'videoTo' : 'to';
+  const video = isVideo(), key = video ? 'videoTo' : 'to';
   if (S.run || f === S[key]) return;
   S[key] = f;
   reset(i => i.video === video);
   render();
+}
+
+// Tocar un nombre gigante abre las franjas de color con todos los formatos de ese lado.
+function openMenu(side) {
+  const menu = $('menu'), word = $(side === 'a' ? 'wa' : 'wb'), current = word.firstChild.textContent;
+  const known = [...new Set(Object.values(NAME))].filter(f => !engine.unreadable.includes(f));
+  const columns = side === 'a'
+    ? [known.filter(f => !VIDEO.includes(f)), known.filter(f => VIDEO.includes(f))]
+    : [isVideo() ? VIDEO_TO : PHOTO_TO];
+  const choose = f => { closeMenu(); (side === 'a' ? setSource : setFormat)(f); };
+  menu.className = `menu ${side}`;
+  menu.setAttribute('aria-label', side === 'a' ? 'Formato de origen' : 'Formato de destino');
+  menu.replaceChildren(...columns.map(list => {
+    const col = document.createElement('div');
+    col.append(...list.map(f => {
+      const b = action(f, () => choose(f));
+      b.style.background = COLOR[f];
+      b.setAttribute('aria-pressed', f === current);
+      return b;
+    }));
+    return col;
+  }));
+  menu.hidden = false;
+  menu.returnTo = word;
+  menu.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
+}
+
+function closeMenu() {
+  if ($('menu').hidden) return;
+  $('menu').hidden = true;
+  $('menu').returnTo.focus({ preventScroll: true });
+}
+
+// Sin archivos, solo prepara la pantalla. Con archivos, va al primero de ese formato o pide uno.
+function setSource(f) {
+  S.from = f;
+  const it = S.items.find(i => i.from === f);
+  if (it) S.on = it;
+  else if (S.items.length) choose(f);
+  render();
+}
+
+function choose(format) {
+  const exts = Object.keys(NAME).filter(e => !format || NAME[e] === format);
+  engine.pick($('file'), exts).then(list => {
+    add(list);
+    const it = format && S.items.findLast(i => i.from === format);
+    if (it) { S.on = it; render(); }
+  }).catch(fail);
 }
 
 async function run() {
@@ -196,11 +248,20 @@ $('go').onclick = () => {
   else if (pending().length) run();
   else engine.save(done()).catch(fail);
 };
-$('wb').onclick = () => { const k = $('opts').children, i = [...k].findIndex(b => b.ariaPressed === 'true'); setFormat(k[(i + 1) % k.length].value); };
+$('wa').onclick = () => openMenu('a');
+$('wb').onclick = () => openMenu('b');
+addEventListener('pointerdown', e => { if (!$('menu').contains(e.target)) closeMenu(); });
 $('quality').onchange = e => { S.quality = +e.target.value; reset(i => i.out !== 'PNG'); render(); };
-$('add').onclick = $('drop').onclick = () => engine.pick($('file')).then(add).catch(fail);
+$('add').onclick = $('drop').onclick = () => choose();
 $('cards').addEventListener('wheel', e => { if (!e.deltaX) $('cards').scrollLeft += e.deltaY; }, { passive: true });
 addEventListener('keydown', e => {
+  if (!$('menu').hidden) {
+    const all = [...$('menu').querySelectorAll('button')], i = all.indexOf(document.activeElement);
+    const move = { ArrowDown: 1, ArrowUp: -1, Tab: e.shiftKey ? -1 : 1 }[e.key];
+    if (e.key === 'Escape') closeMenu();
+    if (move) { e.preventDefault(); all[(i + move + all.length) % all.length].focus(); }
+    return;
+  }
   const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
   if (!step || !S.items.length || e.target.tagName === 'SELECT') return;
   e.preventDefault();

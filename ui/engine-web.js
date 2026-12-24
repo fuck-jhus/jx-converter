@@ -1,5 +1,6 @@
 // Motor de la web: fotos con el núcleo Rust en WebAssembly, videos con WebCodecs (Mediabunny).
 export const hint = 'Se convierten en tu equipo. No se suben a internet.';
+export const unreadable = ['AVI'];
 export const openLabel = 'Guardar';
 export const saveLabel = n => (n > 1 ? `Guardar los ${n}` : 'Guardar');
 export const parallel = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
@@ -203,7 +204,8 @@ export async function save(items) {
 
 // --- Entrada ---
 const wrap = files => [...files].map(file => ({ name: file.name, file }));
-export function pick(input) {
+export function pick(input, exts) {
+  input.accept = exts.map(e => '.' + e).join();
   return new Promise(res => {
     input.onchange = () => { res(wrap(input.files)); input.value = ''; };
     input.oncancel = () => res([]);

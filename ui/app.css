@@ -59,7 +59,7 @@ button:disabled{cursor:default}
 .menu.a{inset:0 50% 0 0}.menu.b{inset:0 0 0 50%}
 .menu div{flex:1;display:flex;flex-direction:column}
 .menu button{flex:1;min-height:36px;text-align:left;padding:0 0 0 4vw;font-weight:900;font-stretch:88%;letter-spacing:-.02em;line-height:1;font-size:min(5vw,7.5vh)}
-.menu.b button{font-size:min(11vw,20vh)}
+.menu.b button{font-size:min(11vw,20vh,62vh/var(--n))}
 .menu button:hover{padding-left:calc(4vw + 12px)}
 .menu [aria-pressed=true]{text-decoration:underline;text-decoration-thickness:.1em;text-underline-offset:.12em}
 .menu button:focus-visible{outline-offset:-6px}
@@ -112,7 +112,7 @@ button:disabled{cursor:default}
 @keyframes from-in{from{translate:0 -100%}}@keyframes to-in{from{translate:0 100%}}
 .load .fill{transform:scaleY(var(--p,0));transform-origin:bottom}
 .menu.a{inset:0 0 36% 0}.menu.b{inset:50% 0 0 0}
-.menu button{font-size:min(8vw,5vh);padding-left:16px}.menu.b button{font-size:min(17vw,12vh)}
+.menu button{font-size:min(8vw,5vh);padding-left:16px}.menu.b button{font-size:min(17vw,12vh,34vh/var(--n));min-height:0}
 #from{inset:0 0 50% 0}#to{inset:50% 0 0 0}
 #app{grid-template:auto minmax(0,1fr) auto auto minmax(0,1fr) auto/minmax(0,1fr);padding:10px 16px 14px}
 .top{grid-area:1/1;min-height:44px;padding-right:56px}
@@ -124,7 +124,8 @@ button:disabled{cursor:default}
 .q{order:-1;height:44px;margin-right:auto}.end::before{content:"";flex-basis:100%}
 .add{position:fixed;top:10px;right:14px;width:44px;height:44px;border-radius:50%;background:#111;color:#fff;font-size:26px;line-height:44px}
 .add .w{display:none}.add .n{display:block}
-.go{padding:0 18px;font-size:16px}
+.go{padding:0 18px;font-size:16px;margin-left:auto}
+.opts .more{display:none}
 }
 @media(max-height:520px){.word{font-size:min(16vw,26vh)}}
 @media(prefers-reduced-motion:reduce){*,::before,::after{transition:none!important;animation:none!important}}

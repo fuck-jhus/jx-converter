@@ -73,8 +73,14 @@ async fn convert(
         let target = match format.as_str() {
             "PNG" => Target::Photo(photo::Format::Png),
             "WebP" => Target::Photo(photo::Format::WebP),
-            "MP4" => Target::Mp4,
-            "MP3" => Target::Mp3,
+            "MP4" => Target::Video(video::Format::Mp4),
+            "MOV" => Target::Video(video::Format::Mov),
+            "MKV" => Target::Video(video::Format::Mkv),
+            "WebM" => Target::Video(video::Format::WebM),
+            "GIF" => Target::Video(video::Format::Gif),
+            "MP3" => Target::Video(video::Format::Mp3),
+            "M4A" => Target::Video(video::Format::M4a),
+            "WAV" => Target::Video(video::Format::Wav),
             _ => Target::Photo(photo::Format::Jpg),
         };
         let quality = [Quality::High, Quality::Medium, Quality::Light][quality.min(2) as usize];

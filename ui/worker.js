@@ -27,9 +27,23 @@ async function webp(bytes, quality) {
   return call('webp_end', new Uint8Array(await blob.arrayBuffer()));
 }
 
-onmessage = async ({ data: { file, task, format, quality } }) => {
+// Un GIF llega cuadro a cuadro; el trabajador queda reservado hasta terminarlo.
+function gif({ task, pixels, width, height, ms }) {
+  if (task === 'gif-begin') return core.gif_begin();
+  if (task === 'gif-end') {
+    core.gif_end();
+    return new Blob([mem(core.out_ptr(), core.out_len()).slice()], { type: 'image/gif' });
+  }
+  const p = core.alloc(pixels.length);
+  mem(p, pixels.length).set(pixels);
+  if (core.gif_frame(p, pixels.length, width, height, ms)) throw new Error('No se pudo crear el GIF.');
+}
+
+onmessage = async ({ data }) => {
+  const { file, task, format, quality } = data;
   try {
     await load();
+    if (task.startsWith('gif')) return postMessage({ blob: gif(data) });
     const bytes = new Uint8Array(await file.arrayBuffer());
     let out;
     if (task === 'thumb') out = call('thumbnail', bytes, 420);
@@ -41,6 +55,6 @@ onmessage = async ({ data: { file, task, format, quality } }) => {
     if (e instanceof WebAssembly.RuntimeError) { core = null; e = new Error('El archivo está dañado o es demasiado grande.'); }
     postMessage({ error: e.message });
   } finally {
-    if (core && core.memory.buffer.byteLength > 400e6) core = null;
+    if (core && !/^gif-(begin|frame)/.test(task) && core.memory.buffer.byteLength > 400e6) core = null;
   }
 };

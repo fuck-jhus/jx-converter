@@ -1,6 +1,6 @@
 // Motor de la web: fotos con el núcleo Rust en WebAssembly, videos con WebCodecs (Mediabunny).
 export const hint = 'Se convierten en tu equipo. No se suben a internet.';
-export const unreadable = ['AVI'];
+export const unreadable = ['AVI', 'WMV', 'FLV', 'MPG', 'OGV'];
 export const openLabel = 'Guardar';
 export const saveLabel = n => (n > 1 ? `Guardar los ${n}` : 'Guardar');
 export const parallel = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
@@ -22,15 +22,14 @@ function release(w) {
   const next = waiting.shift();
   if (next) next(w); else w.busy = false;
 }
+const ask = (w, job, transfer) => new Promise((res, rej) => {
+  w.onmessage = e => (e.data.error ? rej(new Error(e.data.error)) : res(e.data.blob));
+  w.onerror = () => rej(new Error('No se pudo iniciar el convertidor.'));
+  w.postMessage(job, transfer);
+});
 async function photo(file, job) {
   const w = await lease();
-  try {
-    return await new Promise((res, rej) => {
-      w.onmessage = e => (e.data.error ? rej(new Error(e.data.error)) : res(e.data.blob));
-      w.onerror = () => rej(new Error('No se pudo iniciar el convertidor de fotos.'));
-      w.postMessage({ file, ...job });
-    });
-  } finally { release(w); }
+  try { return await ask(w, { file, ...job }); } finally { release(w); }
 }
 
 // --- Videos ---
@@ -46,6 +45,15 @@ const bunny = () => (mb ??= (async () => {
   return m;
 })().catch(e => { mb = null; throw e; }));
 
+const MIME = { MP4: 'video/mp4', MOV: 'video/quicktime', MKV: 'video/x-matroska', WebM: 'video/webm', MP3: 'audio/mpeg', M4A: 'audio/mp4', WAV: 'audio/wav' };
+const container = (m, format) => ({
+  MOV: () => new m.MovOutputFormat({ fastStart: 'in-memory' }),
+  MKV: () => new m.MkvOutputFormat(),
+  WebM: () => new m.WebMOutputFormat(),
+  MP3: () => new m.Mp3OutputFormat(),
+  WAV: () => new m.WavOutputFormat(),
+}[format] ?? (() => new m.Mp4OutputFormat({ fastStart: 'in-memory' })))();
+
 const LIMIT = 1.5 * 2 ** 30;
 
 async function video(file, { format, quality, signal, progress }) {
@@ -56,17 +64,22 @@ async function video(file, { format, quality, signal, progress }) {
     let track, sound;
     try { track = await input.getPrimaryVideoTrack(); sound = await input.getPrimaryAudioTrack(); }
     catch { throw new Error('El navegador no puede leer este video. Usa el programa.'); }
-    if (format === 'MP3') return await mp3(m, input, sound, quality, signal, progress);
+    if (AUDIO[format]) return await audio(m, input, sound, format, quality, signal, progress);
     if (!track) throw new Error('No se encontró video en el archivo.');
-    const hdr = await track.hasHighDynamicRange();
+    if (format === 'GIF') return await gif(m, track, quality, signal, progress);
+    // MKV y WebM aceptan varios códecs. En calidad alta, si el original cabe, se copia sin pérdida.
+    const free = format === 'MKV' || format === 'WebM';
+    const type = container(m, format), codec = await track.getCodec();
+    const copy = !quality && (free ? type.getSupportedVideoCodecs().includes(codec) : codec === 'avc');
+    const hdr = !copy && (await track.hasHighDynamicRange());
     const level = [m.QUALITY_VERY_HIGH, m.QUALITY_HIGH, m.QUALITY_MEDIUM][quality];
     const target = new m.BufferTarget();
-    const output = new m.Output({ format: new m.Mp4OutputFormat({ fastStart: 'in-memory' }), target });
+    const output = new m.Output({ format: type, target });
     let ctx;
     const conv = await m.Conversion.init({
       input, output, showWarnings: false,
-      video: {
-        codec: 'avc', quality: level,
+      video: copy ? {} : {
+        codec: format === 'WebM' ? 'vp9' : 'avc', quality: level,
         // El lienzo del navegador adapta los colores HDR a una pantalla normal.
         ...(hdr && {
           process: s => {
@@ -76,7 +89,7 @@ async function video(file, { format, quality, signal, progress }) {
           },
         }),
       },
-      audio: { codec: 'aac' },
+      audio: free ? {} : { codec: 'aac' },
     });
     const lost = conv.discardedTracks.filter(d => d.track.type !== 'subtitle');
     if (!conv.isValid || lost.some(d => d.track.type === 'video')) throw new Error('El navegador no puede decodificar este video. Usa el programa.');
@@ -84,7 +97,7 @@ async function video(file, { format, quality, signal, progress }) {
     const warn = [];
     if (lost.length) warn.push('Se guardó sin una pista de audio que el navegador no admite');
     if (conv.discardedTracks.length > lost.length) warn.push('Los subtítulos se omitieron');
-    return { blob: new Blob([target.buffer], { type: 'video/mp4' }), warn: warn.join('. ') };
+    return { blob: new Blob([target.buffer], { type: MIME[format] }), warn: warn.join('. ') };
   } finally { input.dispose(); }
 }
 
@@ -97,23 +110,48 @@ async function execute(conv, signal, progress) {
 }
 
 let mp3Ready;
-async function mp3(m, input, sound, quality, signal, progress) {
+const AUDIO = { MP3: 'mp3', M4A: 'aac', WAV: 'pcm-s16' };
+async function audio(m, input, sound, format, quality, signal, progress) {
   if (!sound) throw new Error('Este video no tiene audio.');
   // Ningún navegador codifica MP3: se usa un codificador en WebAssembly.
-  mp3Ready ??= import('./vendor/mediabunny-mp3-encoder.min.js').then(e => {
+  if (format === 'MP3') await (mp3Ready ??= import('./vendor/mediabunny-mp3-encoder.min.js').then(e => {
     globalThis[Symbol.for('@mediabunny/mp3-encoder:workerUrl')] = new URL('./vendor/mediabunny-mp3-encoder.worker.js', import.meta.url).href;
     e.registerMp3Encoder();
-  });
-  await mp3Ready;
+  }));
   const target = new m.BufferTarget();
   const conv = await m.Conversion.init({
-    input, output: new m.Output({ format: new m.Mp3OutputFormat(), target }), tracks: 'primary', showWarnings: false,
+    input, output: new m.Output({ format: container(m, format), target }), tracks: 'primary', showWarnings: false,
     video: { discard: true },
-    audio: { codec: 'mp3', bitrate: [256e3, 192e3, 128e3][quality], ...((await sound.getNumberOfChannels()) > 2 && { numberOfChannels: 2 }) },
+    audio: { codec: AUDIO[format], ...(format !== 'WAV' && { bitrate: [256e3, 192e3, 128e3][quality] }), ...(format === 'MP3' && (await sound.getNumberOfChannels()) > 2 && { numberOfChannels: 2 }) },
   });
   if (!conv.isValid) throw new Error('El navegador no puede leer el audio de este video. Usa el programa.');
   await execute(conv, signal, progress);
-  return { blob: new Blob([target.buffer], { type: 'audio/mpeg' }) };
+  return { blob: new Blob([target.buffer], { type: MIME[format] }) };
+}
+
+async function gif(m, track, quality, signal, progress) {
+  if (!(await track.canDecode())) throw new Error('El navegador no puede decodificar este video. Usa el programa.');
+  const [side, ms] = [[640, 80], [480, 80], [320, 100]][quality];
+  const w = await track.getDisplayWidth(), h = await track.getDisplayHeight(), k = Math.min(1, side / Math.max(w, h));
+  const width = Math.max(1, Math.round(w * k)), height = Math.max(1, Math.round(h * k));
+  const sink = new m.CanvasSink(track, { width, height, fit: 'fill', poolSize: 2 });
+  const start = await track.getFirstTimestamp(), end = await track.computeDuration();
+  const count = Math.max(1, Math.round((end - start) * 1000 / ms));
+  const times = function* () { for (let i = 0; i < count; i++) yield start + i * ms / 1000; };
+  const worker = await lease();
+  try {
+    await ask(worker, { task: 'gif-begin' });
+    let i = 0;
+    for await (const shot of sink.canvasesAtTimestamps(times())) {
+      if (signal.aborted) throw new Error('Cancelado');
+      if (shot) {
+        const pixels = shot.canvas.getContext('2d').getImageData(0, 0, width, height).data;
+        await ask(worker, { task: 'gif-frame', pixels, width, height, ms }, [pixels.buffer]);
+      }
+      progress(++i / count);
+    }
+    return { blob: await ask(worker, { task: 'gif-end' }) };
+  } finally { release(worker); }
 }
 
 async function videoThumb(file) {
@@ -137,7 +175,7 @@ export async function thumb(it) {
   return URL.createObjectURL(await photo(it.src.file, { task: 'thumb' }));
 }
 
-const EXT = { JPG: 'jpg', PNG: 'png', WebP: 'webp', MP4: 'mp4', MP3: 'mp3' };
+const EXT = { JPG: 'jpg', PNG: 'png', WebP: 'webp', MP4: 'mp4', MOV: 'mov', MKV: 'mkv', WebM: 'webm', GIF: 'gif', MP3: 'mp3', M4A: 'm4a', WAV: 'wav' };
 export async function convert(it, opts) {
   const name = it.name.replace(/\.[^.]*$/, '') + '.' + EXT[opts.format];
   if (it.video) return { name, ...(await video(it.src.file, opts)) };

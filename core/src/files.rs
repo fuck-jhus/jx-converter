@@ -5,8 +5,7 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
     Photo(photo::Format),
-    Mp4,
-    Mp3,
+    Video(video::Format),
 }
 
 impl Target {
@@ -15,8 +14,14 @@ impl Target {
             Target::Photo(photo::Format::Jpg) => "jpg",
             Target::Photo(photo::Format::Png) => "png",
             Target::Photo(photo::Format::WebP) => "webp",
-            Target::Mp4 => "mp4",
-            Target::Mp3 => "mp3",
+            Target::Video(video::Format::Mp4) => "mp4",
+            Target::Video(video::Format::Mov) => "mov",
+            Target::Video(video::Format::Mkv) => "mkv",
+            Target::Video(video::Format::WebM) => "webm",
+            Target::Video(video::Format::Gif) => "gif",
+            Target::Video(video::Format::Mp3) => "mp3",
+            Target::Video(video::Format::M4a) => "m4a",
+            Target::Video(video::Format::Wav) => "wav",
         }
     }
 }
@@ -28,7 +33,8 @@ pub struct Done {
 
 pub fn is_video(p: &Path) -> bool {
     let ext = p.extension().unwrap_or_default().to_string_lossy().to_lowercase();
-    ["mov", "mkv", "avi", "webm", "mp4", "m4v"].contains(&ext.as_str())
+    let known = "mov mkv avi webm mp4 m4v wmv asf flv f4v mpg mpeg vob ts mts m2ts 3gp 3g2 ogv";
+    known.split(' ').any(|k| k == ext)
 }
 
 /// Reserva un nombre libre creando el archivo: foto.jpg, foto (1).jpg...
@@ -61,11 +67,10 @@ pub fn convert(
     let path = reserve(dir, &input.file_stem().unwrap_or_default().to_string_lossy(), target.ext())?;
     let work = || -> Result<Option<String>> {
         match target {
-            Target::Mp4 => {
-                let plan = video::to_mp4(ffmpeg, input, &path, quality, progress)?;
-                Ok((plan.dropped_subtitles > 0).then(|| "Se omitieron los subtítulos en imagen".into()))
+            Target::Video(format) => {
+                let dropped = video::convert(ffmpeg, input, &path, format, quality, progress)?;
+                Ok((dropped > 0).then(|| "Se omitieron subtítulos que este formato no admite".into()))
             }
-            Target::Mp3 => video::to_mp3(ffmpeg, input, &path, quality, progress).map(|()| None),
             Target::Photo(format) => {
                 let bytes = std::fs::read(input).map_err(|e| e.to_string())?;
                 std::fs::write(&path, photo::convert(&bytes, format, quality)?).map_err(|e| e.to_string())?;

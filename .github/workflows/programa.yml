@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - id: cache
         uses: actions/cache@v4
-        with: { path: ffmpeg.exe, key: "ffmpeg-${{ hashFiles('ffmpeg/*.sh') }}" }
+        with: { path: ffmpeg.exe, key: "ffmpeg-${{ hashFiles('ffmpeg/*') }}" }
       - if: steps.cache.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -q

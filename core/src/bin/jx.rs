@@ -1,5 +1,5 @@
-//! Prueba del motor: jx <jpg|png|webp|mp3> <alta|media|ligera> <carpeta de salida> <archivos...>
-use jx_core::{Quality, files, files::Target, photo::Format};
+//! Prueba del motor: jx <jpg|png|webp|mp4|mov|mkv|webm|gif|mp3|m4a|wav> <alta|media|ligera> <carpeta de salida> <archivos...>
+use jx_core::{Quality, files, files::Target, photo::Format, video};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -8,13 +8,22 @@ use std::time::Instant;
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [fmt, quality, dir, files @ ..] = args.as_slice() else {
-        eprintln!("uso: jx <jpg|png|webp|mp3> <alta|media|ligera> <salida> <archivos...>");
+        eprintln!("uso: jx <jpg|png|webp|mp4|mov|mkv|webm|gif|mp3|m4a|wav> <alta|media|ligera> <salida> <archivos...>");
         std::process::exit(2);
     };
-    let videos_to = if fmt == "mp3" { Target::Mp3 } else { Target::Mp4 };
+    let videos_to = Target::Video(match fmt.as_str() {
+        "mov" => video::Format::Mov,
+        "mkv" => video::Format::Mkv,
+        "webm" => video::Format::WebM,
+        "gif" => video::Format::Gif,
+        "mp3" => video::Format::Mp3,
+        "m4a" => video::Format::M4a,
+        "wav" => video::Format::Wav,
+        _ => video::Format::Mp4,
+    });
     let fmt = match fmt.as_str() {
         "jpg" => Format::Jpg,
-        "mp3" => Format::Jpg,
+        "mp4" | "mov" | "mkv" | "webm" | "gif" | "mp3" | "m4a" | "wav" => Format::Jpg,
         "png" => Format::Png,
         "webp" => Format::WebP,
         _ => {

@@ -42,7 +42,7 @@ try {
   console.log(await cards(), await page.textContent('#info'));
   await page.screenshot({ path: 'captura-2.png' });
   const out = () => fs.readdirSync(path.join(work, 'Convertidos')).sort();
-  assert.deepEqual(out(), ['clase.mp4', 'foto (1).jpg', 'foto.jpg', 'h264.mp4', 'hevc hdr.mp4', 'película ñandú.mp4', 'transparente.jpg', 'vp9.mp4'].sort());
+  assert.deepEqual(out(), ['clase.mp4', 'foto (1).jpg', 'foto.jpg', 'h264.mp4', 'hevc hdr.mp4', 'película ñandú.mp4', 'transparente.jpg', 'vp9.mp4', 'antiguo.mp4', 'camara.mp4'].sort());
   assert.equal((await cards()).filter(c => c.endsWith('Error')).length, 1);
 
   // Escoger el origen lleva al primer archivo de ese formato.
@@ -57,7 +57,18 @@ try {
   await page.click('#go');
   await idle();
   console.log(out());
-  assert.equal(out().filter(f => f.endsWith('.mp3')).length, 5);
+  assert.equal(out().filter(f => f.endsWith('.mp3')).length, 7);
+
+  // El resto de formatos de video, desde «Más» o desde el nombre gigante.
+  for (const [format, ext] of [['GIF', 'gif'], ['WebM', 'webm'], ['MKV', 'mkv'], ['MOV', 'mov'], ['M4A', 'm4a'], ['WAV', 'wav']]) {
+    await page.click('#wb');
+    await page.click(`#menu button:text-is("${format}")`);
+    await page.click('#go');
+    await idle();
+    await page.waitForSelector('#load', { state: 'hidden' });
+    assert.equal(out().filter(f => f.endsWith('.' + ext)).length, 7, format);
+  }
+  console.log(out().length, 'archivos');
   for (const f of out()) assert.ok(fs.statSync(path.join(work, 'Convertidos', f)).size > 500, f);
   await page.screenshot({ path: 'captura-3.png' });
   console.log('Todo bien');

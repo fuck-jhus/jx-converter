@@ -5,8 +5,9 @@ Convierte fotos y videos en tu propio equipo, sin subirlos a internet. Hay una w
 | | Web | Programa |
 |---|---|---|
 | Fotos: HEIC, AVIF, JPG, PNG, WebP, GIF, BMP, TIFF a JPG, PNG, WebP | sí | sí |
-| Videos: MOV, MKV, WebM a MP4 o MP3 | según el navegador | sí |
-| Videos: AVI a MP4 o MP3 | no | sí |
+| Videos: MP4, MOV, MKV, WebM, MTS, 3GP | según el navegador | sí |
+| Videos: AVI, WMV, FLV, MPG, VOB, OGV | no | sí |
+| Videos a MP4, MOV, MKV, WebM, GIF, MP3, M4A, WAV | sí | sí |
 | Subtítulos de texto | no | sí |
 
 ## Carpetas

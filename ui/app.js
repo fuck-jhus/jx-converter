@@ -3,10 +3,10 @@
 const native = '__TAURI__' in window;
 const engine = await import(native ? './engine-app.js' : './engine-web.js');
 
-const COLOR = { HEIC: '#ffc900', JPG: '#ff6a45', PNG: '#35aefc', WebP: '#ff8ac4', MOV: '#00c49a', MKV: '#9adb3c', AVI: '#ffa62b', WebM: '#4fd8e0', MP4: '#8f9bff', MP3: '#ff7d9c', AVIF: '#c6e052', GIF: '#5ed6a8', BMP: '#f0a6f5', TIFF: '#d9b48a' };
-const NAME = { heic: 'HEIC', heif: 'HEIC', jpg: 'JPG', jpeg: 'JPG', png: 'PNG', webp: 'WebP', mov: 'MOV', mkv: 'MKV', avi: 'AVI', webm: 'WebM', mp4: 'MP4', m4v: 'MP4', avif: 'AVIF', gif: 'GIF', bmp: 'BMP', tif: 'TIFF', tiff: 'TIFF' };
-const VIDEO = ['MOV', 'MKV', 'AVI', 'WebM', 'MP4'];
-const PHOTO_TO = ['JPG', 'PNG', 'WebP'], VIDEO_TO = ['MP4', 'MP3'];
+const COLOR = { HEIC: '#ffc900', JPG: '#ff6a45', PNG: '#35aefc', WebP: '#ff8ac4', MOV: '#00c49a', MKV: '#9adb3c', AVI: '#ffa62b', WebM: '#4fd8e0', MP4: '#8f9bff', MP3: '#ff7d9c', AVIF: '#c6e052', GIF: '#5ed6a8', BMP: '#f0a6f5', TIFF: '#d9b48a', WMV: '#6fb0ff', FLV: '#ff6b6b', MPG: '#e6c27a', MTS: '#7de0b0', '3GP': '#c8a4ff', OGV: '#f2e25c', M4A: '#ffb38f', WAV: '#b5dfe6' };
+const NAME = { heic: 'HEIC', heif: 'HEIC', jpg: 'JPG', jpeg: 'JPG', png: 'PNG', webp: 'WebP', mov: 'MOV', mkv: 'MKV', avi: 'AVI', webm: 'WebM', mp4: 'MP4', m4v: 'MP4', wmv: 'WMV', asf: 'WMV', flv: 'FLV', f4v: 'MP4', mpg: 'MPG', mpeg: 'MPG', vob: 'MPG', mts: 'MTS', m2ts: 'MTS', ts: 'MTS', '3gp': '3GP', '3g2': '3GP', ogv: 'OGV', avif: 'AVIF', gif: 'GIF', bmp: 'BMP', tif: 'TIFF', tiff: 'TIFF' };
+const VIDEO = ['MOV', 'MKV', 'AVI', 'WebM', 'MP4', 'WMV', 'FLV', 'MPG', 'MTS', '3GP', 'OGV'];
+const PHOTO_TO = ['JPG', 'PNG', 'WebP'], VIDEO_TO = ['MP4', 'MOV', 'MKV', 'WebM', 'GIF', 'MP3', 'M4A', 'WAV'];
 
 const $ = id => document.getElementById(id);
 const S = { items: [], on: null, from: 'HEIC', to: 'JPG', videoTo: 'MP4', quality: 0, run: null };
@@ -36,8 +36,12 @@ function detect(b, name) {
     const brands = text(8, Math.min(64, b[2] * 256 + b[3]));
     if (/avi[fs]/.test(brands)) return 'AVIF';
     if (/hei[cxms]|hev[cx]|mif1|msf1/.test(brands)) return 'HEIC';
-    return brands.startsWith('qt') ? 'MOV' : 'MP4';
+    return brands.startsWith('qt') ? 'MOV' : brands.startsWith('3g') ? '3GP' : 'MP4';
   }
+  if (b[0] === 0x30 && b[1] === 0x26 && b[2] === 0xb2 && b[3] === 0x75) return 'WMV';
+  if (text(0, 3) === 'FLV') return 'FLV';
+  if (text(0, 4) === 'OggS') return 'OGV';
+  if (!b[0] && !b[1] && b[2] === 1 && (b[3] === 0xba || b[3] === 0xb3)) return 'MPG';
   return byName;
 }
 
@@ -148,13 +152,16 @@ function render() {
     it?.el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: calm.matches || S.run ? 'instant' : 'smooth' });
     lastOn = it;
   }
-  const kind = video ? VIDEO_TO : PHOTO_TO;
-  if (kind !== optsKind) {
-    optsKind = kind;
+  // Para video, los tres más usados quedan a mano y el resto está en «Más».
+  let kind = PHOTO_TO;
+  if (video) kind = ['MP4', 'MP3', ['MP4', 'MP3'].includes(S.videoTo) ? 'GIF' : S.videoTo];
+  if (kind.join() !== optsKind) {
+    optsKind = kind.join();
     $('opts').setAttribute('aria-label', video ? 'Convertir videos a' : 'Convertir fotos a');
     $('opts').replaceChildren(...kind.map(f => { const b = action(f, () => setFormat(f)); b.value = f; return b; }));
+    if (video) $('opts').append(Object.assign(action('Más', openTarget), { className: 'more' }));
   }
-  for (const b of $('opts').children) { b.setAttribute('aria-pressed', b.value === (video ? S.videoTo : S.to)); b.disabled = !!S.run; }
+  for (const b of $('opts').children) { if (b.value) b.setAttribute('aria-pressed', b.value === (video ? S.videoTo : S.to)); b.disabled = !!S.run; }
   $('quality').disabled = !!S.run;
   $('quality').textContent = `Calidad ${QUALITY[S.quality][0].toLowerCase()}`;
 
@@ -217,6 +224,7 @@ function openMenu(cls, label, anchor, columns, current, choose, dress) {
   menu.offsetWidth;
   menu.className = `menu ${cls}`;
   menu.style = '';
+  menu.style.setProperty('--n', columns[0].length);
   menu.setAttribute('aria-label', label);
   menu.replaceChildren(...columns.map(list => {
     const col = document.createElement('div');
@@ -260,7 +268,7 @@ function openQuality() {
 function setQuality(q) {
   if (q === S.quality) return;
   S.quality = q;
-  reset(i => i.out !== 'PNG');
+  reset(i => i.out !== 'PNG' && i.out !== 'WAV');
   render();
 }
 

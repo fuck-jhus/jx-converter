@@ -21,6 +21,11 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
+/// Los mensajes de los decodificadores están en inglés y no ayudan a quien usa el programa.
+fn damaged<E>(_: E) -> String {
+    "El archivo está incompleto o dañado".into()
+}
+
 pub fn is_heic(bytes: &[u8]) -> bool {
     bytes.get(4..8) == Some(b"ftyp")
 }
@@ -35,7 +40,7 @@ pub fn decode(bytes: &[u8]) -> Result<Photo> {
 }
 
 fn decode_heic(bytes: &[u8]) -> Result<Photo> {
-    let meta = heifer::read_metadata(bytes).map_err(err)?;
+    let meta = heifer::read_metadata(bytes).map_err(damaged)?;
     let options = heifer::Options::new();
     // Con perfil ICC se conservan los colores originales y el perfil; sin él se pasa a sRGB.
     let img = if meta.icc_profile.is_some() {
@@ -43,7 +48,7 @@ fn decode_heic(bytes: &[u8]) -> Result<Photo> {
     } else {
         heifer::decode_srgb_rgba8(bytes, &options)
     }
-    .map_err(err)?;
+    .map_err(damaged)?;
     Ok(Photo { width: img.width, height: img.height, rgba: img.data, icc: meta.icc_profile, exif: meta.exif })
 }
 
@@ -63,16 +68,16 @@ fn decode_common(bytes: &[u8]) -> Result<Photo> {
     if is_truncated_jpg(bytes) {
         return Err("El archivo está incompleto o dañado".into());
     }
-    let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(err)?;
+    let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(damaged)?;
     if reader.format().is_none() {
         return Err("No es una foto en un formato admitido".into());
     }
-    let mut decoder = reader.into_decoder().map_err(err)?;
+    let mut decoder = reader.into_decoder().map_err(damaged)?;
     // Un perfil que no es RGB (gris, CMYK) ya no corresponde a los píxeles convertidos.
-    let icc = decoder.icc_profile().map_err(err)?.filter(|p| p.get(16..20) == Some(b"RGB "));
-    let exif = decoder.exif_metadata().map_err(err)?;
+    let icc = decoder.icc_profile().map_err(damaged)?.filter(|p| p.get(16..20) == Some(b"RGB "));
+    let exif = decoder.exif_metadata().map_err(damaged)?;
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-    let mut img = image::DynamicImage::from_decoder(decoder).map_err(err)?;
+    let mut img = image::DynamicImage::from_decoder(decoder).map_err(damaged)?;
     img.apply_orientation(orientation);
     let rgba = img.into_rgba8();
     Ok(Photo { width: rgba.width(), height: rgba.height(), rgba: rgba.into_raw(), icc, exif })

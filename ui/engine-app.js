@@ -13,12 +13,14 @@ let signalInUse;
 const wrap = paths => paths.map(p => ({ path: p, name: p.split(/[\\/]/).pop() }));
 
 export async function pick(_input, exts) {
-  const got = await dialog.open({ multiple: true, filters: [{ name: 'Fotos y videos', extensions: exts }] });
+  const got = await dialog.open({ multiple: true, filters: [{ name: 'Fotos y videos', extensions: exts }, { name: 'Todos los archivos', extensions: ['*'] }] });
   return wrap(got ?? []);
 }
 
+export const head = async src => new Uint8Array(await core.invoke('head', { path: src.path }));
+
 export async function thumb(it) {
-  const jpg = await core.invoke('thumb', { path: it.src.path });
+  const jpg = await core.invoke('thumb', { path: it.src.path, video: it.video });
   return URL.createObjectURL(new Blob([jpg], { type: 'image/jpeg' }));
 }
 

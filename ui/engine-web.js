@@ -203,6 +203,7 @@ export async function save(items) {
 }
 
 // --- Entrada ---
+export const head = async src => new Uint8Array(await src.file.slice(0, 64).arrayBuffer());
 const wrap = files => [...files].map(file => ({ name: file.name, file }));
 export function pick(input, exts) {
   input.accept = exts.map(e => '.' + e).join();

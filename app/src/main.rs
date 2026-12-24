@@ -32,10 +32,23 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Sen
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
+/// Los primeros bytes de un archivo bastan para reconocer su formato.
 #[tauri::command]
-async fn thumb(app: tauri::AppHandle, path: PathBuf) -> Result<tauri::ipc::Response, String> {
+async fn head(path: PathBuf) -> Result<tauri::ipc::Response, String> {
     blocking(move || {
-        let jpg = if files::is_video(&path) {
+        use std::io::Read;
+        let mut bytes = Vec::with_capacity(64);
+        let file = std::fs::File::open(&path).map_err(|e| e.to_string())?;
+        file.take(64).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+        Ok(tauri::ipc::Response::new(bytes))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn thumb(app: tauri::AppHandle, path: PathBuf, video: bool) -> Result<tauri::ipc::Response, String> {
+    blocking(move || {
+        let jpg = if video {
             video::thumbnail(&app.state::<App>().ffmpeg, &path, 420)?
         } else {
             photo::thumbnail(&std::fs::read(&path).map_err(|e| e.to_string())?, 420)?
@@ -106,7 +119,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(App { ffmpeg: find_ffmpeg(), cancel: AtomicBool::new(false) })
-        .invoke_handler(tauri::generate_handler![thumb, convert, set_cancel, reveal, initial_files])
+        .invoke_handler(tauri::generate_handler![head, thumb, convert, set_cancel, reveal, initial_files])
         .run(tauri::generate_context!())
         .expect("no se pudo abrir la ventana");
 }

@@ -18,10 +18,30 @@ const pending = () => S.items.filter(i => i.state === 'wait');
 const done = () => S.items.filter(i => i.state === 'ok');
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-function add(list) {
+// Reconoce el formato por el contenido; el nombre solo decide si el contenido no lo aclara.
+function detect(b, name) {
+  const byName = NAME[name.split('.').pop().toLowerCase()];
+  const text = (from, to) => String.fromCharCode(...b.slice(from, to));
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'JPG';
+  if (text(1, 4) === 'PNG') return 'PNG';
+  if (text(0, 4) === 'GIF8') return 'GIF';
+  if (text(0, 4) === 'RIFF' && text(8, 12) === 'WEBP') return 'WebP';
+  if (text(0, 4) === 'RIFF' && text(8, 12) === 'AVI ') return 'AVI';
+  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return text(4, 64).includes('webm') ? 'WebM' : 'MKV';
+  if (text(4, 8) === 'ftyp') {
+    const brands = text(8, Math.min(64, b[2] * 256 + b[3]));
+    if (/avi[fs]/.test(brands)) return 'AVIF';
+    if (/hei[cxms]|hev[cx]|mif1|msf1/.test(brands)) return 'HEIC';
+    return brands.startsWith('qt') ? 'MOV' : 'MP4';
+  }
+  return byName;
+}
+
+async function add(list) {
   const bad = [];
-  for (const src of list) {
-    const from = NAME[src.name.split('.').pop().toLowerCase()];
+  const heads = await Promise.all(list.map(src => engine.head(src).catch(() => new Uint8Array())));
+  for (const [n, src] of list.entries()) {
+    const from = detect(heads[n], src.name);
     if (!from) { bad.push(src.name); continue; }
     if (src.path && S.items.some(i => i.src.path === src.path)) continue;
     const it = { id: nextId++, src, name: src.name, from, video: VIDEO.includes(from), state: 'wait', p: 0 };
@@ -205,8 +225,8 @@ function setSource(f) {
 
 function choose(format) {
   const exts = Object.keys(NAME).filter(e => !format || NAME[e] === format);
-  engine.pick($('file'), exts).then(list => {
-    add(list);
+  engine.pick($('file'), exts).then(async list => {
+    await add(list);
     const it = format && S.items.findLast(i => i.from === format);
     if (it) { S.on = it; render(); }
   }).catch(fail);

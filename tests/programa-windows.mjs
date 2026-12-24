@@ -34,7 +34,7 @@ try {
   assert.match(await page.textContent('#pct'), /^\d+%$/);
   await page.screenshot({ path: 'captura-carga.png' });
   await idle();
-  assert.ok(await page.isHidden('#load'));
+  await page.waitForSelector('#load', { state: 'hidden' });
   console.log(await cards(), await page.textContent('#info'));
   await page.screenshot({ path: 'captura-2.png' });
   const out = () => fs.readdirSync(path.join(work, 'Convertidos')).sort();

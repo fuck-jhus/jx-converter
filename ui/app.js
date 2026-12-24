@@ -12,6 +12,10 @@ const $ = id => document.getElementById(id);
 const S = { items: [], on: null, from: 'HEIC', to: 'JPG', videoTo: 'MP4', quality: 0, run: null };
 let nextId = 1;
 
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+const EASE = 'cubic-bezier(.2,.8,.2,1)';
+const move = (el, from, ms = 280) => el.animate(from, { duration: calm.matches ? 0 : ms, easing: EASE });
+
 const isVideo = () => VIDEO.includes(S.on?.from ?? S.from);
 const target = it => (it.video ? S.videoTo : S.to);
 const pending = () => S.items.filter(i => i.state === 'wait');
@@ -48,6 +52,7 @@ async function add(list) {
     S.items.push(it);
     S.on ??= it;
     $('cards').append(card(it));
+    it.el.style.setProperty('--i', Math.min(n, 10));
     seen.observe(it.el);
   }
   render();
@@ -90,11 +95,15 @@ function paint(it) {
   el.classList.toggle('on', it === S.on);
   el.setAttribute('aria-pressed', it === S.on);
   el.setAttribute('aria-label', `${it.name}, a ${it.out ?? target(it)}`);
-  el.querySelectorAll('em,u').forEach(n => n.remove());
-  const tag = (name, text, cls) => { const n = document.createElement(name); n.textContent = text; if (cls) n.className = cls; el.append(n); return n; };
-  if (state === 'ok') tag('em', 'Listo');
-  if (state === 'bad') tag('em', 'Error', 'bad');
-  if (state === 'go') tag('u', '').style.width = `${Math.max(4, it.p * 100)}%`;
+  if (it.painted !== state) {
+    it.painted = state;
+    el.querySelectorAll('em,u').forEach(n => n.remove());
+    const tag = (name, text, cls = '') => el.append(Object.assign(document.createElement(name), { textContent: text, className: cls }));
+    if (state === 'ok') tag('em', 'Listo');
+    if (state === 'bad') tag('em', 'Error', 'bad');
+    if (state === 'go') tag('u', '');
+  }
+  if (state === 'go') el.querySelector('u').style.width = `${Math.max(4, it.p * 100)}%`;
 }
 
 function describe(it) {
@@ -112,6 +121,14 @@ function action(text, fn) {
   return b;
 }
 
+// El nombre viejo deja su lugar al nuevo, que sube desde abajo.
+function word(el, text) {
+  const span = el.firstChild;
+  if (span.textContent === text) return;
+  span.textContent = text;
+  move(span, { opacity: [0, 1], translate: ['0 .4em', '0 0'] }, 350);
+}
+
 let lastOn, actsKey, optsKind;
 function render() {
   const it = S.on;
@@ -119,8 +136,8 @@ function render() {
   const from = it?.from ?? S.from, to = it?.out ?? (video ? S.videoTo : S.to);
   $('from').style.background = COLOR[from];
   $('to').style.background = COLOR[to];
-  $('wa').firstChild.textContent = from;
-  $('wb').firstChild.textContent = to;
+  word($('wa'), from);
+  word($('wb'), to);
   $('wa').disabled = $('wb').disabled = !!S.run;
   $('wa').setAttribute('aria-label', `Desde ${from}. Cambiar formato`);
   $('wb').setAttribute('aria-label', `Se convierte a ${to}. Cambiar formato`);
@@ -128,7 +145,7 @@ function render() {
   $('cards').hidden = !S.items.length;
   S.items.forEach(paint);
   if (it !== lastOn) {
-    it?.el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' });
+    it?.el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: calm.matches || S.run ? 'instant' : 'smooth' });
     lastOn = it;
   }
   const kind = video ? VIDEO_TO : PHOTO_TO;
@@ -141,7 +158,11 @@ function render() {
   $('quality').disabled = !!S.run;
   $('quality').textContent = `Calidad ${QUALITY[S.quality][0].toLowerCase()}`;
 
-  $('info').textContent = note || (it ? describe(it) : engine.hint);
+  const text = note || (it ? describe(it) : engine.hint);
+  if ($('info').textContent !== text) {
+    $('info').textContent = text;
+    if (!S.run) move($('info'), { opacity: [0, 1], translate: ['0 6px', '0 0'] });
+  }
   const key = [it?.id, it?.state, !!S.run, S.items.length > 1].join();
   if (key !== actsKey) {
     actsKey = key;
@@ -164,7 +185,10 @@ function remove(it) {
   const i = S.items.indexOf(it);
   if (i < 0) return;
   S.items.splice(i, 1);
-  it.el.remove();
+  // La tarjeta se encoge y las demás cierran el hueco.
+  const { width } = getComputedStyle(it.el);
+  it.el.disabled = true;
+  move(it.el, { width: [width, '0px'], opacity: [1, 0], scale: [1, .6], borderWidth: [null, '0px'] }, 240).finished.then(() => it.el.remove());
   if (it.thumb?.startsWith('blob:')) URL.revokeObjectURL(it.thumb);
   if (S.on === it) S.on = S.items[i] ?? S.items[i - 1] ?? null;
   render();
@@ -187,19 +211,25 @@ function setFormat(f) {
 // Un solo menú para las franjas de formatos y para la calidad.
 function openMenu(cls, label, anchor, columns, current, choose, dress) {
   const menu = $('menu');
+  // Si otro menú aún se está cerrando, este entra desde el principio.
+  menu.hidden = true;
+  menu.style = 'transition:none';
+  menu.offsetWidth;
   menu.className = `menu ${cls}`;
   menu.style = '';
   menu.setAttribute('aria-label', label);
   menu.replaceChildren(...columns.map(list => {
     const col = document.createElement('div');
-    col.append(...list.map(v => {
+    col.append(...list.map((v, i) => {
       const b = action(v, () => { closeMenu(); choose(v); });
       dress(b, v);
+      b.style.setProperty('--i', i);
       b.setAttribute('aria-pressed', v === current);
       return b;
     }));
     return col;
   }));
+  menu.offsetWidth;
   menu.hidden = false;
   menu.returnTo = anchor;
   menu.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
@@ -274,10 +304,10 @@ function loading(batch) {
   const total = batch.reduce((sum, it) => sum + weight(it), 0);
   const ended = it => it.state === 'ok' || it.state === 'bad';
   const start = performance.now();
-  let samples = [{ t: 0, p: 0 }], left = null, last = 0;
+  let samples = [{ t: 0, p: 0 }], left = null, last = 0, p = 0, shown = 0, frame;
   const tick = () => {
     const t = (performance.now() - start) / 1000;
-    const p = batch.reduce((sum, it) => sum + weight(it) * (ended(it) ? 1 : it.state === 'go' ? it.p : 0), 0) / total;
+    p = batch.reduce((sum, it) => sum + weight(it) * (ended(it) ? 1 : it.state === 'go' ? it.p : 0), 0) / total;
     // La velocidad de los últimos 15 segundos se adapta cuando cambia el tipo de archivo.
     samples.push({ t, p });
     while (samples.length > 2 && t - samples[0].t > 15) samples.shift();
@@ -291,17 +321,26 @@ function loading(batch) {
     const it = S.on, n = batch.filter(ended).length;
     $('load').style.background = COLOR[it.from];
     $('fill').style.background = COLOR[it.out ?? target(it)];
-    $('fill').style.setProperty('--p', p);
-    $('pct').textContent = `${pct}%`;
     $('pct').setAttribute('aria-valuenow', pct);
     $('count').textContent = batch.length > 1 ? `${n} de ${batch.length} archivos` : `${it.from} a ${it.out ?? target(it)}`;
     $('left').textContent = n === batch.length ? 'Listo' : remaining(left);
     $('now').textContent = it.name;
     document.title = `${pct}% · JX Converter`;
   };
+  // El número y el color avanzan sin saltos hacia el progreso real.
+  let before = start;
+  const glide = now => {
+    shown += (p - shown) * (1 - Math.exp(-(now - before) / 120));
+    if (calm.matches || Math.abs(p - shown) < .005) shown = p;
+    before = now;
+    $('fill').style.setProperty('--p', shown);
+    $('pct').textContent = `${Math.floor(shown * 100 + 1e-6)}%`;
+    frame = requestAnimationFrame(glide);
+  };
   // Una conversión instantánea no necesita pantalla de carga.
   const show = setTimeout(() => {
     tick();
+    glide(performance.now());
     $('load').hidden = false;
     $('app').inert = true;
     $('stop').focus({ preventScroll: true });
@@ -313,9 +352,10 @@ function loading(batch) {
     if (!$('load').hidden && !cancelled) {
       tick();
       $('stop').disabled = true;
-      await wait(600);
+      await wait(800);
       $('stop').disabled = false;
     }
+    cancelAnimationFrame(frame);
     $('app').inert = false;
     $('load').hidden = true;
     document.title = 'JX Converter';
@@ -372,9 +412,9 @@ $('cards').addEventListener('wheel', e => { if (!e.deltaX) $('cards').scrollLeft
 addEventListener('keydown', e => {
   if (!$('menu').hidden) {
     const all = [...$('menu').querySelectorAll('button')], i = all.indexOf(document.activeElement);
-    const move = { ArrowDown: 1, ArrowUp: -1, Tab: e.shiftKey ? -1 : 1 }[e.key];
+    const go = { ArrowDown: 1, ArrowUp: -1, Tab: e.shiftKey ? -1 : 1 }[e.key];
     if (e.key === 'Escape') closeMenu();
-    if (move) { e.preventDefault(); all[(i + move + all.length) % all.length].focus(); }
+    if (go) { e.preventDefault(); all[(i + go + all.length) % all.length].focus(); }
     return;
   }
   if (!$('load').hidden) return;

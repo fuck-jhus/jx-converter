@@ -49,7 +49,7 @@ button:disabled{cursor:default}
 .go:disabled{opacity:.45}
 .load{position:fixed;inset:0;z-index:8;display:grid;align-content:center;justify-items:center;padding:20px 4vw;text-align:center;overflow:hidden;transition:background .3s}
 .load>*{position:relative;max-width:100%}
-.load .fill{position:absolute;inset:0;transform:scaleX(var(--p,0));transform-origin:left;transition:transform .3s linear,background .3s}
+.load .fill{position:absolute;inset:0;transform:scaleX(var(--p,0));transform-origin:left;transition:background .3s}
 .count{font-weight:700;font-size:18px}
 .pct{font-weight:900;font-stretch:88%;letter-spacing:-.03em;line-height:1;font-size:min(30vw,46vh);font-variant-numeric:tabular-nums;white-space:nowrap}
 .left{font-weight:800;font-size:clamp(20px,2.6vw,30px);line-height:1.2}
@@ -69,7 +69,47 @@ button:disabled{cursor:default}
 .menu.q-menu button:hover{padding-left:18px;background:#333}
 .menu.q-menu [aria-pressed=true],.menu.q-menu [aria-pressed=true]:hover{text-decoration:none;background:#fff;color:#111}
 .menu.q-menu button:focus-visible{outline-color:currentColor}
+
+/* Movimiento. Lo que aparece entra con @starting-style o @keyframes; lo que se va, con [hidden]. */
+:root{--out:cubic-bezier(.2,.8,.2,1);--spring:cubic-bezier(.3,1.45,.5,1)}
+[hidden]{pointer-events:none}
+.menu,.load,.drop,.cards{transition:opacity .22s,translate .28s var(--out),scale .28s var(--out),clip-path .5s var(--out),background .3s,transform .2s,display .28s allow-discrete}
+.menu.a[hidden]{translate:-100% 0}.menu.b[hidden]{translate:100% 0}
+.menu.a button,.menu.b button{animation:stripe .38s var(--out) calc(var(--i)*22ms) backwards;transition:padding .18s var(--out)}
+.menu.b button{--from:100% 0}
+.menu.a div,.menu.b div{overflow:hidden}
+@keyframes stripe{from{translate:var(--from,-100% 0)}}
+.menu.q-menu{transform-origin:20% 100%}
+.menu.q-menu button{transition:background .15s,color .15s}
+.menu.q-menu[hidden]{opacity:0;scale:.94;translate:0 8px}
+@starting-style{.menu.q-menu{opacity:0;scale:.88;translate:0 16px}}
+.load{clip-path:circle(150% at 88% 92%)}
+.load[hidden]{translate:0 -100%;transition-duration:.45s}
+@starting-style{.load{clip-path:circle(0% at 88% 92%)}}
+.load:not([hidden])>:not(.fill){animation:rise .5s var(--out) .12s backwards}
+.load:not([hidden])>.pct{animation:pop .55s var(--spring) .08s backwards}
+@keyframes rise{from{opacity:0;translate:0 26px}}
+@keyframes pop{from{opacity:0;scale:.7}}
+.drop[hidden]{opacity:0;scale:.85}.cards[hidden]{opacity:0}
+@starting-style{.drop{opacity:0;scale:.85}}
+.card{animation:deal .5s var(--spring) calc(var(--i,0)*45ms) backwards;transition:transform .3s var(--spring)}
+@keyframes deal{from{opacity:0;translate:0 90px;scale:.7}}
+.card img{animation:fade .3s}
+@keyframes fade{from{opacity:0}}
+.card em{animation:tag .35s var(--spring)}
+@keyframes tag{from{translate:0 100%}}
+#from{animation:from-in .6s var(--out)}#to{animation:to-in .6s var(--out)}
+@keyframes from-in{from{translate:-100% 0}}@keyframes to-in{from{translate:100% 0}}
+.word{animation:rise .6s var(--out) .15s backwards}
+.word span{display:inline-block}
+.word::after,.q::after{transition:translate .2s var(--out)}
+.word:hover::after,.q:hover::after{translate:0 .14em}
+.go,.add,.q,.link,.opts button,#acts button{transition:scale .15s var(--out),opacity .2s}
+.go:enabled:hover{scale:1.04}
+.go:enabled:active,.add:active,.q:enabled:active,.link:active,.opts button:enabled:active,#acts button:active,.drop:active{scale:.94}
 @media(max-width:760px){
+.menu.a[hidden]{translate:0 -100%}.menu.b[hidden]{translate:0 100%}
+@keyframes from-in{from{translate:0 -100%}}@keyframes to-in{from{translate:0 100%}}
 .load .fill{transform:scaleY(var(--p,0));transform-origin:bottom}
 .menu.a{inset:0 0 36% 0}.menu.b{inset:50% 0 0 0}
 .menu button{font-size:min(8vw,5vh);padding-left:16px}.menu.b button{font-size:min(17vw,12vh)}
@@ -87,4 +127,4 @@ button:disabled{cursor:default}
 .go{padding:0 18px;font-size:16px}
 }
 @media(max-height:520px){.word{font-size:min(16vw,26vh)}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(prefers-reduced-motion:reduce){*,::before,::after{transition:none!important;animation:none!important}}

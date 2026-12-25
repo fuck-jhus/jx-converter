@@ -2,6 +2,8 @@
 
 Convierte fotos y videos en tu propio equipo, sin subirlos a internet. Hay una web y un programa para Windows con la misma pantalla.
 
+**[Descargar para Windows](https://github.com/fuck-jhus/jx-converter/releases/latest)**: es gratis. El instalador no está firmado, así que Windows puede mostrar un aviso; elige «Más información» y «Ejecutar de todas formas».
+
 | | Web | Programa |
 |---|---|---|
 | Fotos: HEIC, AVIF, JPG, PNG, WebP, GIF, BMP, TIFF a JPG, PNG, WebP | sí | sí |
@@ -35,4 +37,4 @@ cd app && npx @tauri-apps/cli@2 build --target x86_64-pc-windows-gnu
 
 En cada cambio, GitHub Actions compila el instalador en Windows, lo instala y convierte `tests/muestras` con el programa abierto. Una etiqueta `v0.1.0` publica el instalador en Releases. La web se publica a mano con el flujo «Web», después de activar GitHub Pages.
 
-Licencias de terceros: [LICENCIAS.md](LICENCIAS.md).
+El código es libre bajo la [licencia MIT](LICENSE). Los componentes de terceros conservan las suyas: [LICENCIAS.md](LICENCIAS.md).
